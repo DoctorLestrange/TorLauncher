@@ -1,0 +1,19 @@
+name: Feature Request
+description: Suggest an improvement or enhancement for tor-fetcher.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Describe what you are trying to accomplish.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed behavior
+      description: How would you expect this to behave on the CLI or API?
+    validations:
+      required: true
