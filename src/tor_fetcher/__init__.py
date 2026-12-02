@@ -13,7 +13,6 @@ from tor_fetcher.exceptions import (
 )
 
 __all__ = [
-    "__version__",
     "ChecksumNotFoundError",
     "InstallationError",
     "InvalidUrlError",
@@ -21,6 +20,7 @@ __all__ = [
     "TorFetcherError",
     "UnsupportedPlatformError",
     "VerificationError",
+    "__version__",
 ]
 
 __version__ = "0.1.0"

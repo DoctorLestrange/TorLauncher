@@ -22,13 +22,7 @@ def _bootstrap_src_path() -> None:
 
 
 def main() -> int:
-    if sys.version_info < (3, 12):
-        sys.stderr.write(
-            f"Error: Python 3.13+ (minimum 3.12) is required, found "
-            f"{sys.version_info.major}.{sys.version_info.minor}.\n"
-        )
-        return 1
-
+    """Bootstrap ``src/`` onto ``sys.path`` and delegate to ``tor_fetcher.cli.main``."""
     _bootstrap_src_path()
     try:
         from tor_fetcher.cli import main as cli_main

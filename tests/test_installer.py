@@ -28,14 +28,15 @@ from tor_fetcher.remote import ReleaseInfo, TorHttpClient
 
 def _make_release(platform_name: str, version: str, filename: str, payload: bytes) -> ReleaseInfo:
     digest = hashlib.sha256(payload).hexdigest()
+    base = f"https://dist.torproject.org/torbrowser/{version}"
     return ReleaseInfo(
         platform=platform_name,
         version=version,
-        binary_url=f"https://dist.torproject.org/torbrowser/{version}/{filename}",
+        binary_url=f"{base}/{filename}",
         filename=filename,
         expected_sha256=digest,
-        checksums_url=f"https://dist.torproject.org/torbrowser/{version}/sha256sums-signed-build.txt",
-        checksums_sig_url=f"https://dist.torproject.org/torbrowser/{version}/sha256sums-signed-build.txt.asc",
+        checksums_url=f"{base}/sha256sums-signed-build.txt",
+        checksums_sig_url=f"{base}/sha256sums-signed-build.txt.asc",
     )
 
 
@@ -227,7 +228,7 @@ def test_windows_nsis_command_and_extraction_with_spaces_and_profile_restore(
 
     cmd = build_windows_nsis_command(pkg, runtime_dir)
     assert cmd == f'"{pkg.resolve()}" /S /D={runtime_dir.resolve()}'
-    assert f'"/D=' not in cmd
+    assert '"/D=' not in cmd
 
     captured_cmds: list[str] = []
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import importlib
 import json
 import logging
 import re
@@ -15,7 +16,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from tor_fetcher.exceptions import (
     ChecksumNotFoundError,
@@ -112,7 +113,7 @@ class _StrictTorRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self,
         req: urllib.request.Request,
-        fp: Any,
+        fp: IO[bytes],
         code: int,
         msg: str,
         headers: http.client.HTTPMessage,
@@ -127,9 +128,12 @@ def _build_default_ssl_context() -> ssl.SSLContext:
     ctx = ssl.create_default_context()
     if getattr(sys, "frozen", False) or ctx.cert_store_stats().get("x509_ca", 0) == 0:
         try:
-            import certifi  # type: ignore[import-not-found]
-
-            ctx.load_verify_locations(cafile=certifi.where())
+            certifi_mod = importlib.import_module("certifi")
+            where_fn = getattr(certifi_mod, "where", None)
+            if callable(where_fn):
+                cafile = where_fn()
+                if isinstance(cafile, str):
+                    ctx.load_verify_locations(cafile=cafile)
         except ImportError:
             for ca_bundle in (
                 "/etc/ssl/certs/ca-certificates.crt",
@@ -223,11 +227,17 @@ class TorHttpClient:
     ) -> str:
         """Fetch a small UTF-8 text/JSON resource from an official Tor endpoint."""
         with self._open_with_retries(url) as response:
-            header_len = response.headers.get("Content-Length") if hasattr(response, "headers") else None
-            total_bytes = int(header_len) if header_len is not None and header_len.isdigit() else None
+            headers = getattr(response, "headers", None)
+            header_len = headers.get("Content-Length") if headers is not None else None
+            total_bytes = (
+                int(header_len)
+                if isinstance(header_len, str) and header_len.isdigit()
+                else None
+            )
             if total_bytes is not None and total_bytes > max_bytes:
                 raise RemoteFetchError(
-                    f"Response from {url} exceeds maximum allowed size ({total_bytes} > {max_bytes})."
+                    f"Response from {url} exceeds maximum allowed size "
+                    f"({total_bytes} > {max_bytes})."
                 )
             raw: bytes = response.read(max_bytes + 1)
             if len(raw) > max_bytes:
@@ -372,7 +382,7 @@ def parse_release_json(raw_json: str, target: PlatformTarget) -> ReleaseMetadata
 
 
 def parse_sha256sums(manifest_text: str, filename: str) -> str:
-    """Extract the expected SHA-256 hex digest for ``filename`` from ``sha256sums-signed-build.txt``."""
+    """Extract the SHA-256 digest for ``filename`` from ``sha256sums-signed-build.txt``."""
     matched_digest: str | None = None
     for raw_line in manifest_text.splitlines():
         line = raw_line.strip()

@@ -23,8 +23,10 @@ from tor_fetcher.verifier import verify_sha256
 logger = logging.getLogger(__name__)
 
 VERSION_MARKER_FILENAME = ".tor-fetcher-version"
-_WIN_DETACHED_PROCESS = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-_WIN_CREATE_NEW_PROCESS_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+_WIN_DETACHED_PROCESS: int = int(getattr(subprocess, "DETACHED_PROCESS", 0x00000008))
+_WIN_CREATE_NEW_PROCESS_GROUP: int = int(
+    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+)
 
 CacheStatus = Literal["up_to_date", "checksum_mismatch", "outdated", "missing"]
 
@@ -326,10 +328,13 @@ def _parse_hdiutil_mount_point(plist_bytes: bytes) -> Path:
     except Exception as exc:
         raise InstallationError(f"Could not parse hdiutil plist output: {exc}") from exc
 
-    entities = payload.get("system-entities", []) if isinstance(payload, dict) else []
+    raw_entities = payload.get("system-entities", []) if isinstance(payload, dict) else []
+    entities = raw_entities if isinstance(raw_entities, list) else []
     for entity in entities:
-        if isinstance(entity, dict) and isinstance(entity.get("mount-point"), str):
-            return Path(entity["mount-point"])
+        if isinstance(entity, dict):
+            mount_point = entity.get("mount-point")
+            if isinstance(mount_point, str):
+                return Path(mount_point)
     raise InstallationError("hdiutil attach succeeded but no mount-point was reported.")
 
 
@@ -575,7 +580,9 @@ def build_launch_spec(target: PlatformTarget, runtime_dir: Path) -> LaunchSpec:
     if target.os_family == "windows":
         firefox_exe = runtime_dir / "Browser" / "firefox.exe"
         if not firefox_exe.is_file():
-            raise InstallationError(f"Expected Windows Tor Browser executable missing: {firefox_exe}")
+            raise InstallationError(
+                f"Expected Windows Tor Browser executable missing: {firefox_exe}"
+            )
         return LaunchSpec(
             args=[str(firefox_exe)],
             cwd=firefox_exe.parent,

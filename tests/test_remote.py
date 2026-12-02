@@ -75,11 +75,12 @@ def test_redirect_handler_blocks_off_domain_redirects() -> None:
 
 def test_parse_release_json_valid_and_invalid() -> None:
     target = SUPPORTED_PLATFORMS["win64"]
+    base = "https://dist.torproject.org/torbrowser/16.0.3"
     raw = json.dumps(
         {
             "version": "16.0.3",
-            "binary": "https://dist.torproject.org/torbrowser/16.0.3/tor-browser-windows-x86_64-portable-16.0.3.exe",
-            "sig": "https://dist.torproject.org/torbrowser/16.0.3/tor-browser-windows-x86_64-portable-16.0.3.exe.asc",
+            "binary": f"{base}/tor-browser-windows-x86_64-portable-16.0.3.exe",
+            "sig": f"{base}/tor-browser-windows-x86_64-portable-16.0.3.exe.asc",
             "git_tag": "tbb-16.0.3-build1",
         }
     )
@@ -91,10 +92,10 @@ def test_parse_release_json_valid_and_invalid() -> None:
     wrong_ext = json.dumps(
         {
             "version": "16.0.3",
-            "binary": "https://dist.torproject.org/torbrowser/16.0.3/tor-browser-linux-x86_64-16.0.3.tar.xz",
+            "binary": f"{base}/tor-browser-linux-x86_64-16.0.3.tar.xz",
         }
     )
-    with pytest.raises(RemoteFetchError, match="expected suffix '.exe'"):
+    with pytest.raises(RemoteFetchError, match=r"expected suffix '\.exe'"):
         parse_release_json(wrong_ext, target)
 
     bad_version = json.dumps(
@@ -164,13 +165,14 @@ def test_discover_latest_release_uses_per_platform_endpoint_and_checksums() -> N
     sums_url = "https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt"
     sig_url = f"{sums_url}.asc"
 
+    base_dist = "https://dist.torproject.org/torbrowser/16.0.3"
     client = _FakeHttpClient(
         {
             endpoint_url: json.dumps(
                 {
                     "version": "16.0.3",
-                    "binary": "https://dist.torproject.org/torbrowser/16.0.3/tor-browser-linux-aarch64-16.0.3.tar.xz",
-                    "sig": "https://dist.torproject.org/torbrowser/16.0.3/tor-browser-linux-aarch64-16.0.3.tar.xz.asc",
+                    "binary": f"{base_dist}/tor-browser-linux-aarch64-16.0.3.tar.xz",
+                    "sig": f"{base_dist}/tor-browser-linux-aarch64-16.0.3.tar.xz.asc",
                     "git_tag": "tbb-16.0.3-build1",
                 }
             ),
@@ -216,7 +218,9 @@ class _FakeResponse:
 def test_download_file_detects_truncated_stream_and_cleans_part(tmp_path: Path) -> None:
     client = TorHttpClient(timeout=5.0, max_retries=1)
     url = "https://dist.torproject.org/torbrowser/16.0.3/tor-browser.exe"
-    client._open_with_retries = lambda u: _FakeResponse(u, b"partial", content_length=100)  # type: ignore[method-assign]
+    client._open_with_retries = (  # type: ignore[method-assign]
+        lambda u: _FakeResponse(u, b"partial", content_length=100)
+    )
 
     part_path = tmp_path / "tor-browser.exe.part"
     with pytest.raises(RemoteFetchError, match="Incomplete download"):
@@ -229,10 +233,14 @@ def test_get_text_rejects_oversized_and_truncated_responses() -> None:
     client = TorHttpClient(timeout=5.0, max_retries=1)
     url = "https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt"
 
-    client._open_with_retries = lambda u: _FakeResponse(u, b"0123456789", content_length=10)  # type: ignore[method-assign]
+    client._open_with_retries = (  # type: ignore[method-assign]
+        lambda u: _FakeResponse(u, b"0123456789", content_length=10)
+    )
     with pytest.raises(RemoteFetchError, match="exceeds maximum allowed size"):
         client.get_text(url, max_bytes=5)
 
-    client._open_with_retries = lambda u: _FakeResponse(u, b"short", content_length=20)  # type: ignore[method-assign]
+    client._open_with_retries = (  # type: ignore[method-assign]
+        lambda u: _FakeResponse(u, b"short", content_length=20)
+    )
     with pytest.raises(RemoteFetchError, match="Truncated response"):
         client.get_text(url, max_bytes=100)

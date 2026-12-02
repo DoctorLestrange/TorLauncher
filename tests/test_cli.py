@@ -18,20 +18,29 @@ from tor_fetcher.platform import SUPPORTED_PLATFORMS
 from tor_fetcher.remote import ReleaseInfo
 
 
+def _sample_release(platform_name: str, filename: str, payload: bytes) -> ReleaseInfo:
+    base = "https://dist.torproject.org/torbrowser/16.0.3"
+    return ReleaseInfo(
+        platform=platform_name,
+        version="16.0.3",
+        binary_url=f"{base}/{filename}",
+        filename=filename,
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+        checksums_url=f"{base}/sha256sums-signed-build.txt",
+        checksums_sig_url=f"{base}/sha256sums-signed-build.txt.asc",
+    )
+
+
 def test_cli_dry_run_and_verify_gpg(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     payload = b"tor-binary-data"
-    release = ReleaseInfo(
-        platform="win64",
-        version="16.0.3",
-        binary_url="https://dist.torproject.org/torbrowser/16.0.3/tor-browser-windows-x86_64-portable-16.0.3.exe",
-        filename="tor-browser-windows-x86_64-portable-16.0.3.exe",
-        expected_sha256=hashlib.sha256(payload).hexdigest(),
-        checksums_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt",
-        checksums_sig_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt.asc",
+    release = _sample_release(
+        "win64",
+        "tor-browser-windows-x86_64-portable-16.0.3.exe",
+        payload,
     )
 
     monkeypatch.setattr(
@@ -59,14 +68,10 @@ def test_cli_cross_platform_skips_launch(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     payload = b"linux-archive"
-    release = ReleaseInfo(
-        platform="linux-x86_64",
-        version="16.0.3",
-        binary_url="https://dist.torproject.org/torbrowser/16.0.3/tor-browser-linux-x86_64-16.0.3.tar.xz",
-        filename="tor-browser-linux-x86_64-16.0.3.tar.xz",
-        expected_sha256=hashlib.sha256(payload).hexdigest(),
-        checksums_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt",
-        checksums_sig_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt.asc",
+    release = _sample_release(
+        "linux-x86_64",
+        "tor-browser-linux-x86_64-16.0.3.tar.xz",
+        payload,
     )
 
     monkeypatch.setattr(
@@ -91,14 +96,10 @@ def test_cli_host_platform_extracts_and_launches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payload = b"win-exe"
-    release = ReleaseInfo(
-        platform="win64",
-        version="16.0.3",
-        binary_url="https://dist.torproject.org/torbrowser/16.0.3/tor-browser-windows-x86_64-portable-16.0.3.exe",
-        filename="tor-browser-windows-x86_64-portable-16.0.3.exe",
-        expected_sha256=hashlib.sha256(payload).hexdigest(),
-        checksums_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt",
-        checksums_sig_url="https://dist.torproject.org/torbrowser/16.0.3/sha256sums-signed-build.txt.asc",
+    release = _sample_release(
+        "win64",
+        "tor-browser-windows-x86_64-portable-16.0.3.exe",
+        payload,
     )
 
     monkeypatch.setattr("tor_fetcher.cli.resolve_platform", lambda p: SUPPORTED_PLATFORMS["win64"])
@@ -115,7 +116,12 @@ def test_cli_host_platform_extracts_and_launches(
     launched: list[LaunchSpec] = []
 
     def fake_extract(target: Any, rel: Any, pkg: Path, rt: Path) -> LaunchSpec:
-        return LaunchSpec(args=[str(rt / "Browser" / "firefox.exe")], cwd=rt, creationflags=0, start_new_session=False)
+        return LaunchSpec(
+            args=[str(rt / "Browser" / "firefox.exe")],
+            cwd=rt,
+            creationflags=0,
+            start_new_session=False,
+        )
 
     monkeypatch.setattr("tor_fetcher.cli.extract_package", fake_extract)
     monkeypatch.setattr("tor_fetcher.cli.launch_tor_browser", lambda spec: launched.append(spec))

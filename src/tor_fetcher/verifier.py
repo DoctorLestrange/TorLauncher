@@ -46,7 +46,9 @@ def verify_sha256(
     """Compare the streaming SHA-256 digest of ``file_path`` to ``expected_sha256``."""
     cleaned = expected_sha256.strip().lower()
     if not _SHA256_HEX_RE.fullmatch(cleaned):
-        raise ValueError(f"expected_sha256 must be a 64-character hex string, got {expected_sha256!r}")
+        raise ValueError(
+            f"expected_sha256 must be a 64-character hex string, got {expected_sha256!r}"
+        )
 
     actual = compute_sha256(file_path, chunk_size=chunk_size)
     matches = hmac.compare_digest(actual, cleaned)
@@ -57,7 +59,7 @@ def _extract_validsig_primary_fingerprint(status_output: str) -> str | None:
     """Extract the primary key fingerprint from GnuPG ``--status-fd`` ``VALIDSIG`` output.
 
     GnuPG formats ``VALIDSIG`` as:
-    ``[GNUPG:] VALIDSIG <subkey_fpr> <date> <ts> <exp> <ver> <res> <pk> <hash> <class> [<primary_fpr>]``
+    ``[GNUPG:] VALIDSIG <subkey_fpr> <date> <ts> <exp> <ver> <res> <pk> <hash> <class> [<fpr>]``
     """
     for line in status_output.splitlines():
         parts = line.strip().split()
@@ -150,7 +152,8 @@ def verify_gpg_signature(
 
     if proc.returncode != 0:
         raise VerificationError(
-            f"GPG signature verification failed (exit {proc.returncode}): {stderr_out or status_out}"
+            f"GPG signature verification failed (exit {proc.returncode}): "
+            f"{stderr_out or status_out}"
         )
 
     primary_fpr = _extract_validsig_primary_fingerprint(status_out)
