@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave blank to use v<pyproject.toml version>."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -13,6 +19,8 @@ jobs:
   verify:
     name: Verify Source & Tests
     runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.resolve-tag.outputs.release_tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -20,18 +28,39 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Check tag matches package version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Resolve and validate release tag
+        id: resolve-tag
+        env:
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           python - <<'PY'
           import os, tomllib
+
           with open("pyproject.toml", "rb") as f:
               pkg_version = tomllib.load(f)["project"]["version"]
-          tag = os.environ["GITHUB_REF_NAME"]
           expected = f"v{pkg_version}"
-          if tag != expected:
-              raise SystemExit(f"Git tag {tag!r} does not match pyproject.toml version {expected!r}")
-          print(f"Verified tag {tag} matches package version {pkg_version}")
+
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          input_tag = os.environ.get("INPUT_TAG", "").strip()
+
+          if ref.startswith("refs/tags/"):
+              release_tag = ref_name
+          elif input_tag:
+              release_tag = input_tag
+          else:
+              release_tag = expected
+
+          if release_tag != expected:
+              raise SystemExit(
+                  f"Release tag {release_tag!r} does not match pyproject.toml version {expected!r}"
+              )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"release_tag={release_tag}\n")
+          print(f"Resolved release tag: {release_tag}")
           PY
 
       - name: Install dev dependencies
@@ -140,8 +169,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-executables, build-python-dist]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, build-executables, build-python-dist]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -163,6 +191,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.verify.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.verify.outputs.release_tag }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
